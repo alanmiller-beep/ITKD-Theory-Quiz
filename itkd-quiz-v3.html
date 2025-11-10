@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>ITKD — Endless Quiz (Full Grades, Immediate Feedback)</title>
+<style>
+  :root{--card-bg:#fff;--muted:#666}
+  body{font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial;max-width:1000px;margin:18px auto;padding:16px;background:#f6f7f9;color:#111}
+  header{display:flex;align-items:flex-start;gap:12px}
+  h1{margin:0;font-size:1.4rem}
+  .subtitle{color:var(--muted);font-size:.95rem;margin-top:4px}
+  .card{background:var(--card-bg);padding:14px;border-radius:10px;box-shadow:0 6px 22px rgba(8,10,15,0.06);margin-top:12px;border:1px solid #e6e9ee}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  select,input,button{padding:8px 10px;border-radius:8px;border:1px solid #cbd2db;background:#fff;font-size:0.95rem}
+  .question{font-weight:700;margin:12px 0;font-size:1.05rem}
+  .choices{display:flex;flex-direction:column;gap:8px}
+  .choice{padding:10px 12px;border-radius:8px;border:1px solid #d0d6dd;background:#fbfdff;text-align:left;cursor:pointer;transition:transform .06s,box-shadow .06s}
+  .choice:active{transform:translateY(1px)}
+  .choice.correct{background:#eaffea;border-color:#38a348}
+  .choice.wrong{background:#ffecec;border-color:#c93b3b}
+  .stats{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:12px;font-size:0.95rem;color:var(--muted)}
+  .small{font-size:0.9rem;color:var(--muted)}
+  .source{margin-top:10px;font-size:0.85rem;color:#444}
+  footer{margin-top:18px;font-size:0.85rem;color:var(--muted)}
+  @media (max-width:640px){ .controls{flex-direction:column;align-items:stretch} }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>ITKD — Endless Theory Quiz</h1>
+    <div class="subtitle">Select any individual grade (10th Gup → 3rd Dan). Immediate feedback mode enabled.</div>
+  </div>
+</header>
+
+<div class="card" id="app">
+  <div class="controls">
+    <label>
+      <strong>Select Grade:</strong>
+      <select id="gradeSelect" aria-label="Select grade">
+        <option value="13">3rd Dan</option>
+        <option value="12">2nd Dan</option>
+        <option value="11">1st Dan</option>
+        <option disabled>──────────</option>
+        <option value="10">1st Gup (Red/Black)</option>
+        <option value="9">2nd Gup (Red)</option>
+        <option value="8">3rd Gup (Blue/Red)</option>
+        <option value="7">4th Gup (Blue)</option>
+        <option value="6">5th Gup (Green/Blue)</option>
+        <option value="5">6th Gup (Green)</option>
+        <option value="4">7th Gup (Yellow/Green)</option>
+        <option value="3">8th Gup (Yellow)</option>
+        <option value="2">9th Gup (White w/ Yellow)</option>
+        <option value="1">10th Gup (White)</option>
+        <option value="0" selected>All Grades (Any Level)</option>
+      </select>
+    </label>
+
+    <button id="newQuestionBtn" title="New random question">New question</button>
+    <button id="resetScoreBtn" title="Reset score/stats">Reset score</button>
+
+    <label style="margin-left:auto">
+      <input type="checkbox" id="showSource" /> Show question source
+    </label>
+  </div>
+
+  <div id="quizMain" style="margin-top:14px">
+    <div id="levelTag" class="small">Level: All</div>
+    <div id="questionText" class="question">Loading question...</div>
+    <div id="choices" class="choices" role="list"></div>
+
+    <div class="stats">
+      <div>Asked: <strong id="asked">0</strong> | Correct: <strong id="correct">0</strong></div>
+      <div>Streak: <strong id="streak">0</strong> | Accuracy: <strong id="accuracy">0%</strong></div>
+    </div>
+
+    <div id="sourceBlock" class="source" style="display:none"></div>
+  </div>
+</div>
+
+<footer>
+  Questions are created from the Gup & Dan handbooks you uploaded. Sources: gup-handbook-2024.pdf and dan-handbook-2024.pdf. :contentReference[oaicite:2]{index=2} :contentReference[oaicite:3]{index=3}
+</footer>
+
+<script>
+/* 
+  Grade mapping used inside this file (ascending skill):
+    1 = 10th Gup (White)
+    2 = 9th Gup
+    3 = 8th Gup
+    4 = 7th Gup
+    5 = 6th Gup
+    6 = 5th Gup
+    7 = 4th Gup
+    8 = 3rd Gup
+    9 = 2nd Gup
+    10 = 1st Gup
+    11 = 1st Dan
+    12 = 2nd Dan
+    13 = 3rd Dan
+    0 = All grades (no filter)
+*/
+
+/* ---------------------------
+   QUESTION BANK
+   Each item: { id, grade (number), gradeLabel, question, choices:[], answer (index), source }
+   Sources reference the uploaded handbooks (filecite markers are included in the source strings).
+   --------------------------- */
+
+const questions = [
+  /* 10th Gup (1) */
+  { id:'q-001', grade:1, gradeLabel:'10th Gup (White)', question:'What does the white belt signify?', choices:['Innocence (a beginning student)','Victory in competition','Maturity','High rank'], answer:0, source:'gup-handbook-2024.pdf — Meaning of the white belt. :contentReference[oaicite:4]{index=4}' },
+  { id:'q-002', grade:1, gradeLabel:'10th Gup (White)', question:'Which stance forms a 45° angle between the feet and is used for attention?', choices:['Walking stance','Attention stance (charyot sogi)','L-stance','Sitting stance'], answer:1, source:'gup-handbook-2024.pdf — Stances & terminology. :contentReference[oaicite:5]{index=5}' },
+  { id:'q-003', grade:1, gradeLabel:'10th Gup (White)', question:'Which pattern is the beginner pattern with 19 movements?', choices:['Dan-Gun','Chon-Ji','Toi-Gye','Hwa-Rang'], answer:1, source:'gup-handbook-2024.pdf — Chon-Ji (19 movements). :contentReference[oaicite:6]{index=6}' },
+  { id:'q-004', grade:1, gradeLabel:'10th Gup (White)', question:'One of the Tenets of Taekwon-Do is:', choices:['Aggression','Courtesy','Arrogance','Impatience'], answer:1, source:'gup-handbook-2024.pdf — Tenets of Taekwon-Do. :contentReference[oaicite:7]{index=7}' },
+  { id:'q-005', grade:1, gradeLabel:'10th Gup (White)', question:'What is "apcha busigi"?', choices:['Front snap kick','Turning kick','Side piercing kick','Back kick'], answer:0, source:'gup-handbook-2024.pdf — Terminology. :contentReference[oaicite:8]{index=8}' },
+  { id:'q-006', grade:1, gradeLabel:'10th Gup (White)', question:'Which fundamental exercise consists of four punches in different directions?', choices:['Saju jirugi','Saju makgi','Yonsok chagi','Gojung sogi'], answer:0, source:'gup-handbook-2024.pdf — Fundamental exercises. :contentReference[oaicite:9]{index=9}' },
+
+  /* 9th Gup (2) */
+  { id:'q-011', grade:2, gradeLabel:'9th Gup', question:'Which stance is widely used for defence and is half-facing with about 70/30 weight?', choices:['Parallel stance','L-stance (niunja sogi)','Sitting stance','One-leg stance'], answer:1, source:'gup-handbook-2024.pdf — L-stance description. :contentReference[oaicite:10]{index=10}' },
+  { id:'q-012', grade:2, gradeLabel:'9th Gup', question:'What is the pattern name for 9th Gup (Chon-Ji) meaning?', choices:['The Heaven and the Earth','Founder of Korea','The great admiral','A patriotic poet'], answer:0, source:'gup-handbook-2024.pdf — Chon-Ji meaning. :contentReference[oaicite:11]{index=11}' },
+  { id:'q-013', grade:2, gradeLabel:'9th Gup', question:'Compulsory techniques in early sambo (three-step) sparring include which of the following?', choices:['Inner forearm side block & flat fingertip thrust','Flying kicks only','Board breaking','Ground techniques'], answer:0, source:'gup-handbook-2024.pdf — Sambo matsogi examples. :contentReference[oaicite:12]{index=12}' },
+  { id:'q-014', grade:2, gradeLabel:'9th Gup', question:'Terminology: what is "sonkal"?', choices:['Knife-hand','Fist','Heel','Ankle'], answer:0, source:'gup-handbook-2024.pdf — Terminology list. :contentReference[oaicite:13]{index=13}' },
+  { id:'q-015', grade:2, gradeLabel:'9th Gup', question:'Which item is part of proper do-jang etiquette before class?', choices:['Arrive early and bow to instructor','Enter wearing shoes','Ignore senior members','Eat in the dojang'], answer:0, source:'gup-handbook-2024.pdf — Dojang rules. :contentReference[oaicite:14]{index=14}' },
+  { id:'q-016', grade:2, gradeLabel:'9th Gup', question:'Korean number for "eight" (used in counting) is:', choices:['yodul','dasot','hana','ahop'], answer:0, source:'gup-handbook-2024.pdf — Numbers list. :contentReference[oaicite:15]{index=15}' },
+
+  /* 8th Gup (3) */
+  { id:'q-021', grade:3, gradeLabel:'8th Gup (Yellow)', question:'Which pattern is associated with Dan-Gun (21 movements)?', choices:['Dan-Gun','Toi-Gye','Yul-Gok','Joong-Gun'], answer:0, source:'gup-handbook-2024.pdf — Dan-Gun (21 movements). :contentReference[oaicite:16]{index=16}' },
+  { id:'q-022', grade:3, gradeLabel:'8th Gup (Yellow)', question:'What is a common defensive technique for belts at this level?', choices:['Forearm rising block (palmok chookyo makgi)','Flying turning kick','Reverse turning kick','Specialty break'], answer:0, source:'gup-handbook-2024.pdf — Defensive techniques. :contentReference[oaicite:17]{index=17}' },
+  { id:'q-023', grade:3, gradeLabel:'8th Gup (Yellow)', question:'Meaning of the yellow belt?', choices:['Earth — where the plant sprouts and takes root','Sky — maturity','Victory','Mastery'], answer:0, source:'gup-handbook-2024.pdf — Belt meanings. :contentReference[oaicite:18]{index=18}' },
+  { id:'q-024', grade:3, gradeLabel:'8th Gup (Yellow)', question:'Which kick is "dollyo chagi"?', choices:['Turning kick','Front snap kick','Side piercing kick','Back kick'], answer:0, source:'gup-handbook-2024.pdf — Terminology. :contentReference[oaicite:19]{index=19}' },
+  { id:'q-025', grade:3, gradeLabel:'8th Gup (Yellow)', question:'Sparring at this level commonly practices which form?', choices:['Three-step sparring (sambo matsogi)','Specialty break only','Essay writing','2.4 km run'], answer:0, source:'gup-handbook-2024.pdf — Sparring syllabus. :contentReference[oaicite:20]{index=20}' },
+  { id:'q-026', grade:3, gradeLabel:'8th Gup (Yellow)', question:'Terminology: "ap joomuk" refers to which tool?', choices:['Forefist','Backfist','Knife-hand','Footsword'], answer:0, source:'gup-handbook-2024.pdf — Terminology. :contentReference[oaicite:21]{index=21}' },
+
+  /* 7th Gup (4) */
+  { id:'q-031', grade:4, gradeLabel:'7th Gup', question:'Which pattern is Won-Hyo (28 movements)?', choices:['Won-Hyo','Yul-Gok','Dan-Gun','Chon-Ji'], answer:0, source:'gup-handbook-2024.pdf — Won-Hyo. :contentReference[oaicite:22]{index=22}' },
+  { id:'q-032', grade:4, gradeLabel:'7th Gup', question:'Which stance is introduced for lateral movement and leg development?', choices:['Sitting stance (annun sogi)','Vertical stance','X-stance','One-leg stance'], answer:0, source:'gup-handbook-2024.pdf — Sitting stance notes. :contentReference[oaicite:23]{index=23}' },
+  { id:'q-033', grade:4, gradeLabel:'7th Gup', question:'Which is a compulsory sparring technique example listed for Won-Hyo?', choices:['Crescent kick','Specialty break','Essay submission','4km run'], answer:0, source:'gup-handbook-2024.pdf — Won-Hyo sparring. :contentReference[oaicite:24]{index=24}' },
+  { id:'q-034', grade:4, gradeLabel:'7th Gup', question:'Which defensive technique is "an palmok dollimyo makgi"?', choices:['Inner forearm circular block','Knife-hand guarding block','Palm downward block','Hooking block'], answer:0, source:'gup-handbook-2024.pdf — Techniques. :contentReference[oaicite:25]{index=25}' },
+  { id:'q-035', grade:4, gradeLabel:'7th Gup', question:'Meaning of the green belt (for development)?', choices:['Plant growth — developing skills','Mastery','Maturity','Final rank'], answer:0, source:'gup-handbook-2024.pdf — Belt symbolism. :contentReference[oaicite:26]{index=26}' },
+  { id:'q-036', grade:4, gradeLabel:'7th Gup', question:'Do jang etiquette includes which of the following?', choices:['Turn to the left to tidy your dobok away from the instructor','Shout when late','Train while eating','Wear shoes inside the dojang'], answer:0, source:'gup-handbook-2024.pdf — Dojang rules. :contentReference[oaicite:27]{index=27}' },
+
+  /* 6th Gup (5) */
+  { id:'q-041', grade:5, gradeLabel:'6th Gup', question:'Which pattern is Yul-Gok (38 movements) named after?', choices:['Yi-I, the Confucian scholar','A general','A monk','A naval commander'], answer:0, source:'gup-handbook-2024.pdf — Yul-Gok meaning. :contentReference[oaicite:28]{index=28}' },
+  { id:'q-042', grade:5, gradeLabel:'6th Gup', question:'Which kick is "bandal chagi"?', choices:['Crescent kick','Front snap kick','Turning kick','Back kick'], answer:0, source:'gup-handbook-2024.pdf — Terminology. :contentReference[oaicite:29]{index=29}' },
+  { id:'q-043', grade:5, gradeLabel:'6th Gup', question:'Compulsory sparring for Yul-Gok often includes which technique?', choices:['Hooking kick','Swimming','Writing an essay','Only two-on-one sparring'], answer:0, source:'gup-handbook-2024.pdf — Yul-Gok sparring. :contentReference[oaicite:30]{index=30}' },
+  { id:'q-044', grade:5, gradeLabel:'6th Gup', question:'Which block is "sonbadak ollyo makgi"?', choices:['Palm upward block','Forearm low block','Knife-hand low block','Palm downward block'], answer:0, source:'dan-handbook-2024.pdf — Blocks listed. :contentReference[oaicite:31]{index=31}' },
+  { id:'q-045', grade:5, gradeLabel:'6th Gup', question:'Which principle of power concentrates force into a small area?', choices:['Concentration','Equilibrium','Breath control','Mass'], answer:0, source:'dan-handbook-2024.pdf — Theory of power. :contentReference[oaicite:32]{index=32}' },
+  { id:'q-046', grade:5, gradeLabel:'6th Gup', question:'What is "twimyo" typically referring to?', choices:['A flying/jumping technique','A ground technique','A breathing method','A counting method'], answer:0, source:'gup-handbook-2024.pdf — Flying (twimyo) mention. :contentReference[oaicite:33]{index=33}' },
+
+  /* 5th Gup (6) */
+  { id:'q-051', grade:6, gradeLabel:'5th Gup', question:'Which pattern is Joong-Gun (32 movements)?', choices:['Joong-Gun','Toi-Gye','Hwa-Rang','Kwang-Gae'], answer:0, source:'gup-handbook-2024.pdf — Joong-Gun meaning. :contentReference[oaicite:34]{index=34}' },
+  { id:'q-052', grade:6, gradeLabel:'5th Gup', question:'Which is an offensive technique listed for this level?', choices:['Fixed stance obverse punch','Essay writing','Kobukson creation','All of the above'], answer:0, source:'gup-handbook-2024.pdf — Offensive techniques. :contentReference[oaicite:35]{index=35}' },
+  { id:'q-053', grade:6, gradeLabel:'5th Gup', question:'Which is a compulsory sparring example: flying reverse hooking kick is associated with which pattern?', choices:['Hwa-Rang','Chon-Ji','Dan-Gun','Choong-Moo'], answer:0, source:'gup-handbook-2024.pdf — Hwa-Rang sparring examples. :contentReference[oaicite:36]{index=36}' },
+  { id:'q-054', grade:6, gradeLabel:'5th Gup', question:'Terminology: "guburyo sogi" is which stance?', choices:['Bending stance','Vertical stance','Parallel stance','Close stance'], answer:0, source:'gup-handbook-2024.pdf — Stances. :contentReference[oaicite:37]{index=37}' },
+  { id:'q-055', grade:6, gradeLabel:'5th Gup', question:'What does "saju jirugi" refer to?', choices:['Four direction punch','A pattern','A break test','A run'], answer:0, source:'gup-handbook-2024.pdf — Fundamental exercises. :contentReference[oaicite:38]{index=38}' },
+  { id:'q-056', grade:6, gradeLabel:'5th Gup', question:'Which is given as a rule about wearing a do-bok?', choices:['Do-bok must be clean, ironed and worn correctly','Do-bok may be worn outside at any time','Do-bok should be colourful','No rules'], answer:0, source:'gup-handbook-2024.pdf — Do-bok guidelines. :contentReference[oaicite:39]{index=39}' },
+
+  /* 4th Gup (7) */
+  { id:'q-061', grade:7, gradeLabel:'4th Gup (Blue)', question:'Which pattern is Toi-Gye (37 movements)?', choices:['Toi-Gye','Hwa-Rang','Won-Hyo','Dan-Gun'], answer:0, source:'gup-handbook-2024.pdf — Toi-Gye. :contentReference[oaicite:40]{index=40}' },
+  { id:'q-062', grade:7, gradeLabel:'4th Gup (Blue)', question:'Which is a compulsory technique for higher-level one-step sparring at this level?', choices:['Flying techniques (e.g., flying kicks)','Only ground techniques','Only push-ups','No sparring'], answer:0, source:'gup-handbook-2024.pdf — Flying techniques listed. :contentReference[oaicite:41]{index=41}' },
+  { id:'q-063', grade:7, gradeLabel:'4th Gup (Blue)', question:'Which block is an "an palmok dollimyo makgi"?', choices:['Inner forearm circular block','Knife-hand low block','Palm downward block','X-fist block'], answer:0, source:'gup-handbook-2024.pdf — Defensive techniques. :contentReference[oaicite:42]{index=42}' },
+  { id:'q-064', grade:7, gradeLabel:'4th Gup (Blue)', question:'Which description matches the blue belt meaning?', choices:['Blue signifies the Heaven — the plant matures','Blue means beginner','Blue means defeat','Blue means end'], answer:0, source:'gup-handbook-2024.pdf — Blue belt meaning. :contentReference[oaicite:43]{index=43}' },
+  { id:'q-065', grade:7, gradeLabel:'4th Gup (Blue)', question:'What is a "twimyo bandal chagi"?', choices:['Flying crescent kick','Downward punch','Palm strike','Ground strike'], answer:0, source:'gup-handbook-2024.pdf — Terminology. :contentReference[oaicite:44]{index=44}' },
+  { id:'q-066', grade:7, gradeLabel:'4th Gup (Blue)', question:'Which sparring form includes two-way practice both alone and with a companion?', choices:['Two-step sparring','Essay writing','Long-distance running','Specialty break'], answer:0, source:'gup-handbook-2024.pdf — Sparring types. :contentReference[oaicite:45]{index=45}' },
+
+  /* 3rd Gup (8) */
+  { id:'q-071', grade:8, gradeLabel:'3rd Gup', question:'Which pattern is Hwa-Rang (29 movements) associated with?', choices:['Hwa-Rang','Yul-Gok','Joong-Gun','Toi-Gye'], answer:0, source:'gup-handbook-2024.pdf — Hwa-Rang. :contentReference[oaicite:46]{index=46}' },
+  { id:'q-072', grade:8, gradeLabel:'3rd Gup', question:'Which of these is a compulsory technique in one-step sparring for this level?', choices:['Flying back piercing kick','Essay requirement','3.0 km run','Board design'], answer:0, source:'gup-handbook-2024.pdf — Toi-Gye and flying techniques. :contentReference[oaicite:47]{index=47}' },
+  { id:'q-073', grade:8, gradeLabel:'3rd Gup', question:'Which stance helps with quick lateral movement and muscle development?', choices:['Sitting stance (annun sogi)','Attention stance','Vertical stance','Close stance'], answer:0, source:'gup-handbook-2024.pdf — Sitting stance. :contentReference[oaicite:48]{index=48}' },
+  { id:'q-074', grade:8, gradeLabel:'3rd Gup', question:'What is "golcho chagi"?', choices:['Hooking kick','Front snap kick','Roundhouse kick','Vertical kick'], answer:0, source:'gup-handbook-2024.pdf — Hooking kick mention. :contentReference[oaicite:49]{index=49}' },
+  { id:'q-075', grade:8, gradeLabel:'3rd Gup', question:'Which destruction techniques are often included at this level?', choices:['Knife-hand side strike, reverse knife-hand strike','Essay work only','No destruction','Running test'], answer:0, source:'gup-handbook-2024.pdf — Destruction examples. :contentReference[oaicite:50]{index=50}' },
+  { id:'q-076', grade:8, gradeLabel:'3rd Gup', question:'Terminology: "palmok najunde makgi" is what?', choices:['Forearm low block','Knife-hand strike','High kick','Sine wave'], answer:0, source:'gup-handbook-2024.pdf — Defensive techniques. :contentReference[oaicite:51]{index=51}' },
+
+  /* 2nd Gup (9) */
+  { id:'q-081', grade:9, gradeLabel:'2nd Gup (Red)', question:'Which pattern is often associated with a patriotic figure Ahn Joong-Gun?', choices:['Joong-Gun','Kwang-Gae','Choong-Moo','Dan-Gun'], answer:0, source:'gup-handbook-2024.pdf — Joong-Gun meaning. :contentReference[oaicite:52]{index=52}' },
+  { id:'q-082', grade:9, gradeLabel:'2nd Gup (Red)', question:'Which of these is a likely compulsory destruction move listed for red stripes?', choices:['Flying turning kick','Writing an essay','Toe touching','Drawing a diagram'], answer:0, source:'gup-handbook-2024.pdf — Destruction. :contentReference[oaicite:53]{index=53}' },
+  { id:'q-083', grade:9, gradeLabel:'2nd Gup (Red)', question:'Which sparring feature is expected at higher gup levels?', choices:['Flying kicks and advanced jumping techniques','Only stationary patterns','No sparring','Drawing maps'], answer:0, source:'gup-handbook-2024.pdf — One-step sparring (flying techniques). :contentReference[oaicite:54]{index=54}' },
+  { id:'q-084', grade:9, gradeLabel:'2nd Gup (Red)', question:'Which technique is "dwitcha jirugi"?', choices:['Back piercing kick','Front snap kick','Knife-hand strike','Ground punch'], answer:0, source:'gup-handbook-2024.pdf — Terminology. :contentReference[oaicite:55]{index=55}' },
+  { id:'q-085', grade:9, gradeLabel:'2nd Gup (Red)', question:'Which is listed among etiquette and do-jang rules?', choices:['Remove footwear before entering','Keep phone on loud','Arrive without bowing','Ignore seniors'], answer:0, source:'gup-handbook-2024.pdf — Dojang rules. :contentReference[oaicite:56]{index=56}' },
+  { id:'q-086', grade:9, gradeLabel:'2nd Gup (Red)', question:'Which principle is part of the Theory of Power (dan handbook)?', choices:['Breath control','Wearing gloves','Avoiding training','Ignoring technique'], answer:0, source:'dan-handbook-2024.pdf — Theory of Power. :contentReference[oaicite:57]{index=57}' },
+
+  /* 1st Gup (10) */
+  { id:'q-091', grade:10, gradeLabel:'1st Gup (Red/Black)', question:'Which pattern is Choong-Moo (30 movements) associated with?', choices:['Choong-Moo','Kwang-Gae','Eui-Am','Juche'], answer:0, source:'dan-handbook-2024.pdf — Choong-Moo meaning. :contentReference[oaicite:58]{index=58}' },
+  { id:'q-092', grade:10, gradeLabel:'1st Gup (Red/Black)', question:'What is expected in a 1st gup power test special technique example?', choices:['Flying high kick','Essay only','2.4 km run only','No special technique'], answer:0, source:'dan-handbook-2024.pdf — 1st gup power test. :contentReference[oaicite:59]{index=59}' },
+  { id:'q-093', grade:10, gradeLabel:'1st Gup (Red/Black)', question:'Which ground techniques are introduced in dan syllabus (knowledge to know)?', choices:['Ground crosscut and ground punch','Only standing techniques','Only jumping','No ground techniques'], answer:0, source:'dan-handbook-2024.pdf — Ground techniques list. :contentReference[oaicite:60]{index=60}' },
+  { id:'q-094', grade:10, gradeLabel:'1st Gup (Red/Black)', question:'How many attendance/contribution credit points required for promotion to 1st dan (minimum)?', choices:['10 credits','5 credits','20 credits','0 credits'], answer:1, source:'dan-handbook-2024.pdf — Credit requirements. :contentReference[oaicite:61]{index=61}' },
+  { id:'q-095', grade:10, gradeLabel:'1st Gup (Red/Black)', question:'Which is a breathing rule in power theory?', choices:['Exhale at the moment of impact','Inhale at impact','Hold breath for entire class','Breathe irregularly'], answer:0, source:'dan-handbook-2024.pdf — Breath control. :contentReference[oaicite:62]{index=62}' },
+  { id:'q-096', grade:10, gradeLabel:'1st Gup (Red/Black)', question:'What is "yonsok chagi"?', choices:['Consecutive kick','Single punch','Block type','Pattern name'], answer:0, source:'dan-handbook-2024.pdf — Terminology (yonsok). :contentReference[oaicite:63]{index=63}' },
+
+  /* 1st Dan (11) */
+  { id:'q-101', grade:11, gradeLabel:'1st Dan', question:'Which patterns are required for 1st Dan? (select the correct single answer here)', choices:['Choong-Moo is a 1st Dan pattern','Chon-Ji only','Hwa-Rang only','Yon-Gae'], answer:0, source:'dan-handbook-2024.pdf — 1st dan patterns list. :contentReference[oaicite:64]{index=64}' },
+  { id:'q-102', grade:11, gradeLabel:'1st Dan', question:'Meaning of Choong-Moo references which historic figure?', choices:['Admiral Yi Soon-Sin (linked to a precursor submarine)','A poet','A scholar','A monk'], answer:0, source:'dan-handbook-2024.pdf — Choong-Moo meaning. :contentReference[oaicite:65]{index=65}' },
+  { id:'q-103', grade:11, gradeLabel:'1st Dan', question:'Fitness tests for black belt grading commonly include which item?', choices:['Press-ups, plank, pad work and run','Only essay writing','Only board breaking','Only patterns'], answer:0, source:'dan-handbook-2024.pdf — Appendix D fitness test. :contentReference[oaicite:66]{index=66}' },
+  { id:'q-104', grade:11, gradeLabel:'1st Dan', question:'What does the black belt symbolise in Taekwon-Do theory?', choices:['Maturity and proficiency','Ignorance','Youth','Punishment'], answer:0, source:'dan-handbook-2024.pdf — Meaning of black belt. :contentReference[oaicite:67]{index=67}' },
+  { id:'q-105', grade:11, gradeLabel:'1st Dan', question:'A candidate for 1st Dan must pass an oral interview to evaluate what?', choices:['Knowledge of Taekwon-Do & attitude','Only fitness','Only patterns','Only board breaking'], answer:0, source:'dan-handbook-2024.pdf — Oral interview requirement. :contentReference[oaicite:68]{index=68}' },
+  { id:'q-106', grade:11, gradeLabel:'1st Dan', question:'Which vital spot is important to know in theory?', choices:['Solar plexus','The mat color','Number of stripes','The dojang phone number'], answer:0, source:'dan-handbook-2024.pdf — Vital spots list. :contentReference[oaicite:69]{index=69}' },
+
+  /* 2nd Dan (12) */
+  { id:'q-111', grade:12, gradeLabel:'2nd Dan', question:'One 2nd Dan pattern is Eui-Am (45 movements). Eui-Am refers to which historic figure?', choices:['Son Byong Hi','Admiral Yi','Ahn Joong-Gun','General Ul-Ji'], answer:0, source:'dan-handbook-2024.pdf — Eui-Am meaning. :contentReference[oaicite:70]{index=70}' },
+  { id:'q-112', grade:12, gradeLabel:'2nd Dan', question:'What is a distinguishing requirement at 2nd Dan sparring?', choices:['Pre-arranged free sparring routines may be required','Only pattern work','Only essays','No sparring'], answer:0, source:'dan-handbook-2024.pdf — 2nd dan sparring. :contentReference[oaicite:71]{index=71}' },
+  { id:'q-113', grade:12, gradeLabel:'2nd Dan', question:'Destruction special technique for 2nd Dan could include what?', choices:['Mid-air kick and flying combinations','Only push-ups','Only running','No breaking'], answer:0, source:'dan-handbook-2024.pdf — 2nd dan destruction requirements. :contentReference[oaicite:72]{index=72}' },
+  { id:'q-114', grade:12, gradeLabel:'2nd Dan', question:'Which is part of the system of rank explanation in the handbook?', choices:['Degrees are 1 to 9 and grades 10 to 1','Only 1 grade exists','Ranks are random','No rank system'], answer:0, source:'dan-handbook-2024.pdf — Rank system explanation. :contentReference[oaicite:73]{index=73}' },
+  { id:'q-115', grade:12, gradeLabel:'2nd Dan', question:'Juche pattern meaning relates to what concept?', choices:['Man is master of his own destiny (Juche)','A particular kick','A board break','An exercise'], answer:0, source:'dan-handbook-2024.pdf — Juche meaning. :contentReference[oaicite:74]{index=74}' },
+  { id:'q-116', grade:12, gradeLabel:'2nd Dan', question:'At dan levels, what is expected regarding knowledge of Taekwon-Do composition?', choices:['Knowledge of fundamental movements, patterns, sparring and self-defence','Only one pattern','Nothing','Only running ability'], answer:0, source:'dan-handbook-2024.pdf — Composition of Taekwon-Do. :contentReference[oaicite:75]{index=75}' },
+
+  /* 3rd Dan (13) */
+  { id:'q-121', grade:13, gradeLabel:'3rd Dan', question:'Which pattern meaning is associated with Yon-Gae (49 movements)?', choices:['Yon Gae Somoon — a general who defended Korea','Admiral Yi','A monk','A king'], answer:0, source:'dan-handbook-2024.pdf — Yon-Gae meaning. :contentReference[oaicite:76]{index=76}' },
+  { id:'q-122', grade:13, gradeLabel:'3rd Dan', question:'Which is true about fitness for black belt grading?', choices:['Pad work, press-ups, plank and a 2.4 km run are elements','Only board breaking matters','Only essays matter','There is no fitness test'], answer:0, source:'dan-handbook-2024.pdf — Appendix D. :contentReference[oaicite:77]{index=77}' },
+  { id:'q-123', grade:13, gradeLabel:'3rd Dan', question:'Ul-Ji pattern meaning commemorates which action?', choices:['Defending Korea against Tang invasions','Founding a school','Inventing a kick','Running a marathon'], answer:0, source:'dan-handbook-2024.pdf — Ul-Ji meaning. :contentReference[oaicite:78]{index=78}' },
+  { id:'q-124', grade:13, gradeLabel:'3rd Dan', question:'At higher dan levels what is often allowed regarding breaking requirements?', choices:['Examiners may allow adjustments for age or injury','No adjustments ever','Only juniors can break','Breaking is random'], answer:0, source:'dan-handbook-2024.pdf — Breaking & age considerations. :contentReference[oaicite:79]{index=79}' },
+  { id:'q-125', grade:13, gradeLabel:'3rd Dan', question:'Which training secret is mentioned in the Dan handbook to develop power?', choices:['To exhale briefly at the moment of each blow','Never exhale','Always hold breath','Breathe randomly'], answer:0, source:'dan-handbook-2024.pdf — Training secrets. :contentReference[oaicite:80]{index=80}' },
+  { id:'q-126', grade:13, gradeLabel:'3rd Dan', question:'Moon-Moo pattern (61 movements) remembers which historical role?', choices:['The 30th king of the Silla Dynasty','A modern politician','A sportsman','A director'], answer:0, source:'dan-handbook-2024.pdf — Moon-Moo meaning. :contentReference[oaicite:81]{index=81}' }
+];
+
+/* ---------------------------
+   State & Utility Functions
+   --------------------------- */
+
+let state = {
+  asked:0,
+  correct:0,
+  streak:0,
+  currentQuestion: null,
+  questionPool: []
+};
+
+const $ = id => document.getElementById(id);
+
+function shuffle(a){ for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]} }
+
+function buildPoolForSelectedGrade(selectedValue){
+  // selectedValue is string from select. If '0' -> all
+  const v = Number(selectedValue);
+  if(v === 0) return questions.slice();
+  // include everything up to that grade (exam-realistic)
+  // our mapping is ascending: include items with grade <= v
+  return questions.filter(q => q.grade <= v);
+}
+
+function pickRandomQuestion(pool){
+  if(pool.length === 0) return null;
+  return pool[Math.floor(Math.random()*pool.length)];
+}
+
+function renderQuestion(q){
+  if(!q){
+    $('questionText').textContent = 'No questions for this selection.';
+    $('choices').innerHTML = '';
+    $('levelTag').textContent = 'Level: (no question)';
+    $('sourceBlock').style.display = 'none';
+    return;
+  }
+  state.currentQuestion = q;
+  $('levelTag').textContent = `Level: ${q.gradeLabel}`;
+  $('questionText').textContent = q.question;
+  const container = $('choices');
+  container.innerHTML = '';
+  // shuffle display order
+  const indexes = q.choices.map((_,i)=>i);
+  shuffle(indexes);
+  indexes.forEach((idx, displayIndex)=>{
+    const btn = document.createElement('button');
+    btn.className = 'choice';
+    btn.setAttribute('role','listitem');
+    btn.textContent = `${String.fromCharCode(65+displayIndex)}. ${q.choices[idx]}`;
+    btn.dataset.choiceIndex = idx;
+    btn.onclick = () => handleChoice(btn, idx);
+    container.appendChild(btn);
+  });
+  // source block
+  if($('showSource').checked){
+    $('sourceBlock').style.display = 'block';
+    $('sourceBlock').textContent = q.source || '';
+  } else {
+    $('sourceBlock').style.display = 'none';
+    $('sourceBlock').textContent = '';
+  }
+}
+
+function handleChoice(btn, chosenIndex){
+  // disable all choices
+  const buttons = Array.from($('choices').children);
+  buttons.forEach(b => b.disabled = true);
+
+  const q = state.currentQuestion;
+  const correctIndex = q.answer;
+
+  if(chosenIndex === correctIndex){
+    btn.classList.add('correct');
+    state.correct++;
+    state.streak++;
+  } else {
+    btn.classList.add('wrong');
+    state.streak = 0;
+    // highlight the correct button
+    buttons.forEach(b => {
+      if(Number(b.dataset.choiceIndex) === correctIndex) b.classList.add('correct');
+    });
+  }
+  state.asked++;
+  updateStats();
+  // show source if checkbox enabled
+  if($('showSource').checked) $('sourceBlock').style.display='block';
+  // remove this question from pool to reduce immediate repeats
+  // but keep quiz endless: re-add later by not permanently deleting global
+  const pool = state.questionPool;
+  const indexInPool = pool.findIndex(x=>x.id===q.id);
+  if(indexInPool !== -1){
+    pool.splice(indexInPool,1);
+  }
+  // auto-next after short delay
+  setTimeout(()=> nextQuestion(), 900);
+}
+
+function nextQuestion(){
+  if(state.questionPool.length === 0){
+    // rebuild pool for current grade selection
+    state.questionPool = buildPoolForSelectedGrade($('gradeSelect').value);
+    // clone to avoid mutating original questions array
+    state.questionPool = state.questionPool.slice();
+  }
+  const q = pickRandomQuestion(state.questionPool);
+  renderQuestion(q);
+}
+
+function updateStats(){
+  $('asked').textContent = state.asked;
+  $('correct').textContent = state.correct;
+  $('streak').textContent = state.streak;
+  const acc = state.asked === 0 ? 0 : Math.round((state.correct/state.asked)*100);
+  $('accuracy').textContent = `${acc}%`;
+}
+
+/* ---------------------------
+   UI wiring
+   --------------------------- */
+
+$('gradeSelect').addEventListener('change', ()=> {
+  // rebuild pool and ask immediately
+  state.questionPool = buildPoolForSelectedGrade($('gradeSelect').value).slice();
+  // shuffle initial pool
+  shuffle(state.questionPool);
+  // show human readable label for All or selected
+  const val = Number($('gradeSelect').value);
+  if(val === 0) $('levelTag').textContent = 'Level: All grades';
+  nextQuestion();
+});
+
+$('newQuestionBtn').addEventListener('click', ()=> {
+  nextQuestion();
+});
+
+$('resetScoreBtn').addEventListener('click', ()=> {
+  state.asked = 0; state.correct = 0; state.streak = 0;
+  updateStats();
+});
+
+$('showSource').addEventListener('change', ()=> {
+  // toggle source display for current question
+  if($('showSource').checked && state.currentQuestion){
+    $('sourceBlock').style.display = 'block';
+    $('sourceBlock').textContent = state.currentQuestion.source || '';
+  } else {
+    $('sourceBlock').style.display = 'none';
+  }
+});
+
+/* initialize - start with all grades pool */
+state.questionPool = buildPoolForSelectedGrade($('gradeSelect').value).slice();
+shuffle(state.questionPool);
+nextQuestion();
+updateStats();
+
+</script>
+</body>
+</html>
